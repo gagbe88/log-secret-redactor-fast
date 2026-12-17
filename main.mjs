@@ -1,7 +1,11 @@
-import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, readdirSync, mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
 
 const KEY_RE = /(sk|pk|mfk)_[A-Za-z0-9_-]{12,}/g;
 const CARD_RE = /\b(?:\d{4}[- ]?){3}\d{4}\b/g;
+// Cheap single scan for the three prefixes: a log of snake_case names and no key
+// never pays for the replace pass, and a probe hit only costs that pass.
+const KEY_PROBE = /(?:sk|pk|mfk)_/;
 
 const LOCAL = 1, DOMAIN = 2, LETTER = 4;
 const T = new Uint8Array(256);
@@ -22,7 +26,7 @@ mark('%+', LOCAL);
 // characters. Keys and cards are left to the engine: both scan linearly and are
 // faster there than a byte loop.
 function sanitize(str) {
-  const s1 = str.indexOf('_') < 0 ? str : str.replace(KEY_RE, '[KEY]');
+  const s1 = KEY_PROBE.test(str) ? str.replace(KEY_RE, '[KEY]') : str;
   const n = s1.length;
   let acc = '';
   let pos = 0;
@@ -54,8 +58,10 @@ function sanitize(str) {
 let inPath = process.argv[2];
 let outPath = process.argv[3];
 if (!inPath) {
-  const name = readdirSync('/input')[0];
+  const names = readdirSync('/input').sort();
+  const name = names.find((n) => n.endsWith('.in')) ?? names[0];
   inPath = '/input/' + name;
   outPath = '/output/' + name.replace(/\.in$/, '.out');
 }
+mkdirSync(dirname(outPath), { recursive: true });
 writeFileSync(outPath, Buffer.from(sanitize(readFileSync(inPath, 'latin1')), 'latin1'));
